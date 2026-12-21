@@ -8,7 +8,7 @@ const SRC = 'DEMO fictício — valores ilustrativos'
 
 export async function seedDemo(call: Call, opts: { email: string; password: string; name?: string }) {
   const ok = async (p: Promise<{ status: number; data: any }>, what: string) => { const r = await p; if (r.status >= 300) throw new Error(`${what}: ${r.status} ${JSON.stringify(r.data)}`); return r.data }
-  const reg = await ok(call('POST', '/api/auth/register', undefined, { email: opts.email, password: opts.password, name: opts.name ?? 'Administrador Demo', organization_name: 'Organização DEMO (fictícia)', plan_key: 'enterprise' }), 'register')
+  const reg = await ok(call('POST', '/api/auth/register', undefined, { email: opts.email, password: opts.password, name: opts.name ?? 'Administrador Demo', organization_name: 'Organização DEMO (fictícia)', plan_key: 'enterprise', accept_terms: true }), 'register')
   const t = reg.token as string
   await call('PUT', '/api/org', t, { ai_enabled: true })
   const unit = async (name: string, kind: string) => (await ok(call('POST', '/api/units', t, { name, kind }), 'unit ' + name)).id as string

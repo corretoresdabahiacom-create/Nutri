@@ -22,7 +22,7 @@ export const PW = 'Senha-segura-123'
 export async function newOrg(plan = 'enterprise', name = 'Org') {
   counter++
   const email = `admin${counter}-${crypto.randomUUID().slice(0, 6)}@teste.dev`
-  const r = await post('/api/auth/register', undefined, { email, password: PW, name: 'Admin ' + counter, organization_name: `${name} ${counter}`, plan_key: plan })
+  const r = await post('/api/auth/register', undefined, { email, password: PW, name: 'Admin ' + counter, organization_name: `${name} ${counter}`, plan_key: plan, accept_terms: true })
   if (r.status !== 201) throw new Error('register falhou: ' + JSON.stringify(r.data))
   return { token: r.data.token as string, orgId: r.data.organization_id as string, email, userId: r.data.user_id as string }
 }

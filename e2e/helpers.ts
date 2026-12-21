@@ -16,7 +16,7 @@ export async function login(page: Page) {
     const r = await page.request.post('/api/auth/login', { data: { email: E2E_EMAIL, password: E2E_PASSWORD }, headers: { Origin: 'http://localhost:8799' } })
     expect(r.status()).toBe(200); cached = (await r.json()).token
   }
-  await page.addInitScript((t) => sessionStorage.setItem('nv_token', t), cached)
+  await page.addInitScript((t) => { sessionStorage.setItem('nv_token', t); localStorage.setItem('nv_cookie_prefs', JSON.stringify({ analytics: false, marketing: false, at: new Date().toISOString(), v: '2026-12-15.1' })) }, cached)
   await page.goto('/')
   await expect(page.locator('h1').first()).toBeVisible()
 }

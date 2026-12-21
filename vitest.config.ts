@@ -8,7 +8,7 @@ export default defineConfig(async () => {
     plugins: [
       cloudflareTest({
         wrangler: { configPath: './wrangler.jsonc' },
-        miniflare: { bindings: { TEST_MIGRATIONS: migrations, DATA_KEY: 'test-data-key-0123456789abcdef-test', PLATFORM_ADMIN_EMAIL: 'plataforma@teste.dev', RL_REGISTER: '100000', RL_LOGIN_IP: '100000' } }
+        miniflare: { bindings: { TEST_MIGRATIONS: migrations, DATA_KEY: 'test-data-key-0123456789abcdef-test', PLATFORM_ADMIN_EMAIL: 'plataforma@teste.dev', RL_REGISTER: '100000', RL_LOGIN_IP: '100000', ENFORCE_ADMIN_MFA: '0' } } // secret-scan:ignore (chave fixa só de teste)
       })
     ],
     test: { include: ['test/**/*.test.ts'], setupFiles: ['./test/setup.ts'], testTimeout: 30000 }

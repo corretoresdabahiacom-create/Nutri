@@ -17,7 +17,7 @@ export default defineConfig({
   use: { baseURL: `http://localhost:${PORT}`, trace: 'retain-on-failure', screenshot: 'only-on-failure' },
   projects: only ? all.filter((p) => only.includes(p.name)) : all,
   webServer: {
-    command: `rm -rf .wrangler/e2e && npx wrangler d1 migrations apply nutrivida --local --persist-to .wrangler/e2e && npx wrangler dev --port ${PORT} --persist-to .wrangler/e2e`,
+    command: `rm -rf .wrangler/e2e && npx wrangler d1 migrations apply nutrivida --local --persist-to .wrangler/e2e && npx wrangler dev --port ${PORT} --persist-to .wrangler/e2e --var ENFORCE_ADMIN_MFA:0`,
     url: `http://localhost:${PORT}/api/health`, reuseExistingServer: !process.env.CI, timeout: 120_000
   }
 })

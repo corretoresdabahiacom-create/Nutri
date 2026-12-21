@@ -1,9 +1,10 @@
 import { Hono } from 'hono'
-import { type AppCtx, type AppEnv, audit, can, need, needAny, needPlatformAdmin, hasOrgWide, unitScope, type AuthCtx } from '../lib/auth'
+import { type AppCtx, type AppEnv, audit, trackBulk, can, need, needAny, needPlatformAdmin, hasOrgWide, unitScope, type AuthCtx } from '../lib/auth'
 import { f, mountCrud } from '../lib/crud'
 import { ALL_PERMS, MODULES } from '../lib/rbac'
 import { b64, hashPassword, randomToken, sha256Hex, unb64 } from '../lib/crypto'
-import { HttpError, bad, conflict, csvEscape, forbidden, nowIso, notFound, parseJson, readBody, toCsv, uid } from '../lib/util'
+import { HttpError, bad, clientIp, conflict, csvEscape, forbidden, nowIso, notFound, parseJson, readBody, toCsv, uid } from '../lib/util'
+import { securityAlert } from '../lib/security'
 import { validatePassword } from './auth'
 import { encryptValue } from '../lib/crypto'
 import { getContent, maxDocBytes, putContent, removeContent } from '../lib/docs'
@@ -110,6 +111,7 @@ core.put('/roles/:id', need('roles.manage'), async (c) => {
   if (b.permissions !== undefined && !actorHolds(a, perms)) throw forbidden('Você não pode conceder permissões que não possui')
   await c.env.DB.prepare('UPDATE roles SET name=?, permissions=?, updated_at=? WHERE id=?').bind(b.name ? String(b.name).slice(0, 80) : r.name, JSON.stringify(perms), nowIso(), r.id).run()
   await audit(c, 'update', 'roles', r.id, { permissions_changed: b.permissions !== undefined })
+  if (b.permissions !== undefined) await securityAlert(c.env, { kind: 'permission_change', userId: a.userId, orgId: a.orgId, ip: clientIp(c), notifyAdmins: true, title: 'Permissões de um papel foram alteradas', body: `${a.email} alterou as permissões do papel "${r.name}".` })
   return c.json({ ok: true })
 })
 core.delete('/roles/:id', need('roles.manage'), async (c) => {
@@ -193,6 +195,7 @@ core.put('/memberships/:id', need('users.manage'), async (c) => {
   if (!active || (role && role.id !== m.role_id)) await lastAdminGuard(c, m.id)
   await c.env.DB.prepare('UPDATE memberships SET role_id=?, unit_id=?, active=?, updated_at=? WHERE id=?').bind(role?.id ?? m.role_id, unit, active, nowIso(), m.id).run()
   await audit(c, 'update', 'memberships', m.id, { role_changed: !!role, active })
+  if (role && role.id !== m.role_id) await securityAlert(c.env, { kind: 'permission_change', userId: a.userId, orgId: a.orgId, ip: clientIp(c), notifyAdmins: true, title: 'Papel de um usuário foi alterado', body: `${a.email} alterou o papel de um vínculo para "${role.name ?? role.key}".` })
   return c.json({ ok: true })
 })
 core.delete('/memberships/:id', need('users.manage'), async (c) => {
@@ -238,12 +241,14 @@ core.get('/audit', need('audit.read'), async (c) => {
   const r = await c.env.DB.prepare(`SELECT id,user_id,action,entity,entity_id,meta,ip,ts FROM audit_log WHERE ${where.join(' AND ')} ORDER BY ts DESC LIMIT ?`).bind(...params, limit).all<any>()
   if (q.get('format') === 'pdf') {
     await audit(c, 'export', 'audit_log', undefined, { rows: r.results.length, format: 'pdf' })
+    await trackBulk(c, 'audit_log')
     const bytes = await buildPdf({ title: 'Relatório de auditoria', landscape: true, subtitle: `${r.results.length} registros mais recentes${q.get('from') ? ' a partir de ' + q.get('from') : ''}`,
       blocks: [{ t: 'table', head: ['Data/hora (UTC)', 'Usuário', 'Ação', 'Entidade', 'ID', 'IP'], widths: [2, 2.4, 1.2, 1.6, 2.4, 1.4], rows: r.results.map((x: any) => [String(x.ts).slice(0, 19).replace('T', ' '), x.user_id ?? '', x.action, x.entity, x.entity_id ?? '', x.ip ?? '']) }] })
     return pdfResponse(bytes, 'auditoria.pdf')
   }
   if (q.get('format') === 'csv') {
     await audit(c, 'export', 'audit_log', undefined, { rows: r.results.length })
+    await trackBulk(c, 'audit_log')
     return new Response(toCsv(r.results as any), { headers: { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="auditoria.csv"', 'Cache-Control': 'no-store' } })
   }
   return c.json({ items: r.results.map((x) => ({ ...x, meta: parseJson(x.meta, {}) })) })

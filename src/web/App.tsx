@@ -27,6 +27,12 @@ import { Hospitality } from './pages/Hospitality'
 import { Maps } from './pages/Maps'
 import { Notifications } from './pages/Notifications'
 import { Admin } from './pages/Admin'
+import { AdminSecurity } from './pages/AdminSecurity'
+import { Security } from './pages/Security'
+import { Privacy } from './pages/Privacy'
+import { LegalPage } from './pages/Legal'
+import { Forgot, ResetPassword } from './pages/Reset'
+import { CookieBanner } from './CookieBanner'
 
 const SPECIAL: { path: string; label: string; group: string; perm: string; el: React.ReactElement }[] = [
   { path: 'recipes', label: 'Fichas técnicas', group: 'Cadastros', perm: 'recipes.read', el: <Recipes /> },
@@ -51,11 +57,28 @@ const SPECIAL: { path: string; label: string; group: string; perm: string; el: R
   { path: 'access', label: 'Usuários e papéis', group: 'Sistema', perm: 'roles.manage', el: <Access /> }
 ]
 
+/** Visão sem login: documentos legais, recuperação de senha e entrada. */
+function LoggedOut({ onDone }: { onDone: () => void }) {
+  return (
+    <BrowserRouter>
+      <Routes>
+        <Route path="/privacidade" element={<LegalPage doc="privacidade" />} />
+        <Route path="/termos" element={<LegalPage doc="termos" />} />
+        <Route path="/cookies" element={<LegalPage doc="cookies" />} />
+        <Route path="/esqueci-senha" element={<Forgot />} />
+        <Route path="/reset-password" element={<ResetPassword />} />
+        <Route path="*" element={<Login onDone={onDone} />} />
+      </Routes>
+      <CookieBanner />
+    </BrowserRouter>
+  )
+}
+
 export function App() {
   const [me, setMe] = useState<Me | null>(null), [authed, setAuthed] = useState(hasToken()), [open, setOpen] = useState(false)
   const load = () => get('/auth/me').then(setMe).catch(() => { setToken(null); setAuthed(false) })
   useEffect(() => { if (authed) load(); const f = () => { setMe(null); setAuthed(false) }; window.addEventListener('nv-logout', f); return () => window.removeEventListener('nv-logout', f) }, [authed])
-  if (!authed) return <Login onDone={() => setAuthed(true)} />
+  if (!authed) return <LoggedOut onDone={() => setAuthed(true)} />
   if (!me) return <p style={{ padding: 20 }}>Carregando…</p>
   const perms = new Set(me.permissions), can = (p: string) => perms.has(p)
   const portalOnly = can('portal.self') && perms.size === 1
@@ -65,6 +88,7 @@ export function App() {
   ]
   const groups = [...new Set(items.map((i) => i.group))]
   const logout = async () => { try { await post('/auth/logout') } catch { /* ignore */ } setToken(null); setAuthed(false); setMe(null) }
+  const mustMfa = !!me.user.mfa_mandatory && !me.user.mfa_enabled
   return (
     <MeCtx.Provider value={{ me, can, reload: load }}>
       <BrowserRouter>
@@ -73,12 +97,20 @@ export function App() {
             <div className="brand"><i /> NutriVida Pro</div>
             {portalOnly ? <NavLink to="/portal">Meu portal</NavLink> : <><NavLink to="/" end>Painel</NavLink>
               {groups.map((g) => <div key={g}><div className="grp">{g}</div>{items.filter((i) => i.group === g).map((i) => <NavLink key={i.path} to={'/' + i.path}>{i.label}</NavLink>)}</div>)}
-              <div className="grp">Conta</div><NavLink to="/settings">Configurações</NavLink>{me.user.is_platform_admin && <NavLink to="/admin">Plataforma (planos)</NavLink>}</>}
+              <div className="grp">Conta</div><NavLink to="/settings">Configurações</NavLink></>}
+            <NavLink to="/security">Segurança da conta</NavLink><NavLink to="/privacy">Privacidade</NavLink>
+            {me.user.is_platform_admin && <><NavLink to="/admin">Plataforma (planos)</NavLink><NavLink to="/admin/security">Incidentes e titulares</NavLink></>}
             <a href="#" onClick={(e) => { e.preventDefault(); logout() }}>Sair ({me.user.name})</a>
           </nav>
           <main className="main">
             <button className="menu-btn sec no-print" onClick={() => setOpen(!open)} aria-label="Menu">☰ Menu</button>
-            <Routes>
+            {mustMfa ? <Routes><Route path="/privacy" element={<Privacy />} /><Route path="*" element={<Security />} /></Routes> : <Routes>
+              <Route path="/privacidade" element={<LegalPage doc="privacidade" />} />
+              <Route path="/termos" element={<LegalPage doc="termos" />} />
+              <Route path="/cookies" element={<LegalPage doc="cookies" />} />
+              <Route path="/security" element={<Security />} />
+              <Route path="/privacy" element={<Privacy />} />
+              {me.user.is_platform_admin && <Route path="/admin/security" element={<AdminSecurity />} />}
               <Route path="/" element={portalOnly ? <Navigate to="/portal" /> : <Dashboard />} />
               <Route path="/portal" element={<Portal />} />
               <Route path="/settings" element={<Settings />} />
@@ -86,10 +118,12 @@ export function App() {
               {Object.entries(RESOURCES).map(([k, r]) => <Route key={k} path={'/r/' + k} element={<ResourcePage cfg={r} />} />)}
               {SPECIAL.map((s) => <Route key={s.path} path={'/' + s.path} element={s.el} />)}
               <Route path="*" element={<Navigate to="/" />} />
-            </Routes>
+            </Routes>}
           </main>
         </div>
+        <CookieBanner />
       </BrowserRouter>
     </MeCtx.Provider>
   )
 }
+

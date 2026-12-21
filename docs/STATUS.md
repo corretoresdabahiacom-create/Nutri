@@ -12,3 +12,10 @@ Deploy efetivo na Cloudflare (workflow pronto; faltam credenciais), integraçõe
 - Sem base nutricional embutida (TACO/USDA etc.): o cliente importa a sua com fonte e licença; a demo usa valores ilustrativos rotulados como fictícios.
 - Limites de CPU/tamanho do plano Free do Cloudflare; PBKDF2 100k.
 - A auto-aprovação de requisições de compra exige flag explícita `allow_self` (organizações de 1 pessoa).
+
+---
+## Atualização 2026-12-21 — segurança, privacidade e LGPD
+**Implementado e testado:** ver docs/AUDITORIA_SEGURANCA.md (quadro de aceite, testes e riscos). Testes: 116 unitários/integração aprovados; E2E chromium + mobile-chrome 30 aprovados (firefox/webkit/mobile-safari rodam só na CI). Os textos acima sobre “sem testes E2E” e “70 testes” estão desatualizados.
+**Depende de configuração externa:** `RESEND_API_KEY`/`EMAIL_FROM`/`APP_URL` (e-mail de recuperação e alertas); `CONTROLLER_*`/`DPO_NAME`/`PRIVACY_EMAIL`; segredos `CLOUDFLARE_API_TOKEN`/`CLOUDFLARE_ACCOUNT_ID` no GitHub (deploy não realizado); proteção da branch `main`; WAF.
+**Precisa de validação jurídica profissional:** `docs/legal/*` (minutas), bases legais da matriz, plano de incidentes, texto do banner.
+**Não implementado:** cobrança/assinatura/cancelamento/arrependimento (o sistema não cobra); RLS (não há Postgres — migração para Supabase aguardando conta do cliente); RIPD; verificação de e-mail no cadastro; verificação de senhas vazadas (HIBP); teste de invasão externo.

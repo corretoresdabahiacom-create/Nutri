@@ -1,5 +1,5 @@
 import { Hono } from 'hono'
-import { type AppEnv, assertCan, audit, requireUnit } from '../lib/auth'
+import { type AppEnv, assertCan, audit, requireUnit, trackBulk } from '../lib/auth'
 import { decryptValue } from '../lib/crypto'
 import { bad, nowIso, notFound, uid } from '../lib/util'
 import { guardSubject } from '../lib/subject'
@@ -44,6 +44,7 @@ lgpd.get('/lgpd/subjects/:type/:id/export', async (c) => {
   } else bundle.supplements = await q('SELECT * FROM supplements WHERE org_id=? AND subject_type=? AND subject_id=?', a.orgId, s.type, id)
   await record(c, s.type, id, 'export')
   await audit(c, 'lgpd_export', t, id, {})
+  await trackBulk(c, 'lgpd_export')
   return new Response(JSON.stringify(bundle, null, 2), { headers: { 'Content-Type': 'application/json', 'Content-Disposition': `attachment; filename="titular-${id.slice(0, 8)}.json"`, 'Cache-Control': 'private, no-store' } })
 })
 

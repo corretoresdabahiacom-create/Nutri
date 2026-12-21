@@ -1,5 +1,5 @@
 import { Hono } from 'hono'
-import { type AppEnv, requireAuth } from './lib/auth'
+import { type AppEnv, logDenied, requireAuth } from './lib/auth'
 import { HttpError, type Env } from './lib/util'
 import { authPrivate, authPublic } from './routes/auth'
 import { core } from './routes/core'
@@ -12,6 +12,8 @@ import { menus, publicMenus } from './routes/menus'
 import { ops } from './routes/ops'
 import { exportsRoutes } from './routes/exports'
 import { lgpd } from './routes/lgpd'
+import { privacy, privacyPublic } from './routes/privacy'
+import { incidents } from './routes/incidents'
 import { trends } from './routes/trends'
 import { integrationsRoutes } from './routes/integrations'
 import { inbound, publicCalendar } from './routes/inbound'
@@ -32,6 +34,7 @@ api.route('/', authPublic)
 api.route('/', publicMenus)
 api.route('/', inbound)
 api.route('/', publicCalendar)
+api.route('/', privacyPublic)
 /** Contrato de rotas em OpenAPI 3.0, gerado das rotas realmente registradas (não pode ficar desatualizado). Sem esquemas de corpo: ver docs/API.md. */
 api.get('/openapi.json', (c) => {
   const paths: Record<string, Record<string, unknown>> = {}
@@ -39,7 +42,7 @@ api.get('/openapi.json', (c) => {
     if (!r.path.startsWith('/api/') || r.method === 'ALL' || r.path.includes('*')) continue
     const path = r.path.slice(4).replace(/:([A-Za-z_]+)/g, '{$1}'), m = r.method.toLowerCase()
     const params = [...path.matchAll(/\{([A-Za-z_]+)\}/g)].map((x) => ({ name: x[1], in: 'path', required: true, schema: { type: 'string' } }))
-    const pub = /^\/(auth\/(login|register|accept-invitation)|public|inbound|health|openapi)/.test(path)
+    const pub = /^\/(auth\/(login|register|accept-invitation|forgot-password|reset-password)|public|inbound|health|openapi)/.test(path)
     paths[path] ??= {}
     paths[path][m] = { tags: [path.split('/')[1] ?? 'root'], parameters: params, security: pub ? [] : [{ bearer: [] }], responses: { '200': { description: 'OK' }, '401': { description: 'Não autenticado' }, '403': { description: 'Sem permissão' }, '404': { description: 'Não encontrado ou fora do escopo' } } }
   }
@@ -48,6 +51,7 @@ api.get('/openapi.json', (c) => {
 
 const priv = new Hono<AppEnv>()
 priv.use('*', requireAuth)
+priv.use('*', logDenied)
 priv.route('/', authPrivate)
 priv.route('/', core)
 priv.route('/', foods)
@@ -61,6 +65,8 @@ priv.route('/', exportsRoutes)
 priv.route('/', integrationsRoutes)
 priv.route('/', trends)
 priv.route('/', lgpd)
+priv.route('/', privacy)
+priv.route('/', incidents)
 api.route('/', priv)
 
 app.route('/api', api)

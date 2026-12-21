@@ -2,6 +2,7 @@ import type { Context, MiddlewareHandler } from 'hono'
 import { type Env, HttpError, clientIp, forbidden, notFound, nowIso, parseJson, uid } from './util'
 import { modulesForPerm } from './rbac'
 import { randomToken, sha256Hex } from './crypto'
+import { deviceInfo, securityAlert } from './security'
 
 export interface Membership {
   id: string
@@ -23,6 +24,7 @@ export interface AuthCtx {
   modules: Set<string>
   org: { id: string; name: string; aiEnabled: boolean; requireMfa: boolean; limits: Record<string, number>; planKey: string | null } | null
   viaCookie: boolean
+  sessionId: string
 }
 export type AppEnv = { Bindings: Env; Variables: { auth: AuthCtx } }
 export type AppCtx = Context<AppEnv>
@@ -30,13 +32,16 @@ export type AppCtx = Context<AppEnv>
 export const SESSION_COOKIE = 'nv_session'
 export const SESSION_TTL_MS = 12 * 3600 * 1000
 
+/** Ociosidade máxima da sessão (minutos). Padrão 240; configurável por SESSION_IDLE_MIN. */
+export const idleMs = (env: Env) => (Number(env.SESSION_IDLE_MIN) > 0 ? Number(env.SESSION_IDLE_MIN) : 240) * 60_000
+
 export async function createSession(env: Env, userId: string, orgId: string | null, ip: string, ua: string | undefined) {
-  const token = randomToken(32)
+  const token = randomToken(32), id = uid(), ts = nowIso()
   const expires = new Date(Date.now() + SESSION_TTL_MS).toISOString()
-  await env.DB.prepare('INSERT INTO sessions (token_hash,user_id,org_id,expires_at,ip,user_agent,created_at) VALUES (?,?,?,?,?,?,?)')
-    .bind(await sha256Hex(token), userId, orgId, expires, ip, (ua ?? '').slice(0, 200), nowIso())
+  await env.DB.prepare('INSERT INTO sessions (token_hash,user_id,org_id,expires_at,ip,user_agent,created_at,id,last_seen_at,device_label) VALUES (?,?,?,?,?,?,?,?,?,?)')
+    .bind(await sha256Hex(token), userId, orgId, expires, ip, (ua ?? '').slice(0, 200), ts, id, ts, deviceInfo(ua).label)
     .run()
-  return { token, expires }
+  return { token, expires, id }
 }
 
 export function cookieHeader(token: string, maxAgeSec = SESSION_TTL_MS / 1000) {
@@ -61,13 +66,19 @@ export async function loadAuth(c: Context<AppEnv>): Promise<AuthCtx | null> {
   if (!t || !/^[0-9a-f]{64}$/.test(t.token)) return null
   const env = c.env
   const th = await sha256Hex(t.token)
-  const s = await env.DB.prepare('SELECT user_id, org_id, expires_at FROM sessions WHERE token_hash=?').bind(th).first<any>()
+  const s = await env.DB.prepare('SELECT id, user_id, org_id, expires_at, last_seen_at FROM sessions WHERE token_hash=?').bind(th).first<any>()
   if (!s || s.expires_at <= nowIso()) return null
+  const seen = s.last_seen_at ? Date.parse(s.last_seen_at) : Date.now()
+  if (Date.now() - seen > idleMs(env)) {
+    await env.DB.prepare('DELETE FROM sessions WHERE token_hash=?').bind(th).run() // sessão ociosa: encerrada
+    return null
+  }
+  if (Date.now() - seen > 5 * 60_000) await env.DB.prepare('UPDATE sessions SET last_seen_at=? WHERE token_hash=?').bind(nowIso(), th).run()
   const u = await env.DB.prepare('SELECT id,email,name,mfa_enabled,is_platform_admin,active FROM users WHERE id=?').bind(s.user_id).first<any>()
   if (!u || !u.active) return null
   const auth: AuthCtx = {
     userId: u.id, email: u.email, name: u.name, orgId: s.org_id ?? null, isPlatformAdmin: !!u.is_platform_admin,
-    mfaEnabled: !!u.mfa_enabled, memberships: [], modules: new Set(), org: null, viaCookie: t.viaCookie
+    mfaEnabled: !!u.mfa_enabled, memberships: [], modules: new Set(), org: null, viaCookie: t.viaCookie, sessionId: s.id ?? ''
   }
   if (s.org_id) {
     const org = await env.DB.prepare(
@@ -141,13 +152,19 @@ export const requireAuth: MiddlewareHandler<AppEnv> = async (c, next) => {
     if (!ok) throw forbidden('Origem da requisição não permitida')
   }
   const path = new URL(c.req.url).pathname
-  if (auth.org?.requireMfa && !auth.mfaEnabled && !path.startsWith('/api/auth/')) {
+  if (!auth.mfaEnabled && !path.startsWith('/api/auth/')) {
     const privileged = auth.memberships.some((m) => [...m.perms].some((p) => p !== 'portal.self'))
-    if (privileged) throw new HttpError(403, 'mfa_required', 'A organização exige MFA: ative a autenticação em dois fatores')
+    if (auth.org?.requireMfa && privileged) throw new HttpError(403, 'mfa_required', 'A organização exige MFA: ative a autenticação em dois fatores')
+    // MFA obrigatório para contas privilegiadas (administrador da plataforma e administradores de organização)
+    if (adminMfaEnforced(c.env) && (auth.isPlatformAdmin || auth.memberships.some((m) => m.roleKey === 'administrador')))
+      throw new HttpError(403, 'mfa_required', 'Contas administrativas exigem autenticação em dois fatores: ative o MFA em Configurações > Segurança')
   }
   c.set('auth', auth)
   await next()
 }
+
+/** MFA obrigatório para administradores. Desligável só explicitamente (ENFORCE_ADMIN_MFA=0), p.ex. em testes e desenvolvimento local. */
+export const adminMfaEnforced = (env: Env) => env.ENFORCE_ADMIN_MFA !== '0'
 
 export const need = (perm: string): MiddlewareHandler<AppEnv> => async (c, next) => {
   assertCan(c.get('auth'), perm)
@@ -198,4 +215,25 @@ export async function requireUnit(c: AppCtx, perm: string, unitId: unknown): Pro
   if (!ok) throw notFound('Unidade')
   assertCan(a, perm, id)
   return id
+}
+
+/** Exportações em volume: acima do limite por hora (padrão 30), o usuário e os administradores recebem alerta (uma vez por hora). */
+export async function trackBulk(c: AppCtx, what: string) {
+  const a = c.get('auth'), limit = Number(c.env.BULK_EXPORT_LIMIT) > 0 ? Number(c.env.BULK_EXPORT_LIMIT) : 30
+  if (await rateLimit(c.env, `bulk:${a.userId}`, limit, 3600)) return
+  if (await rateLimit(c.env, `bulk-alert:${a.userId}`, 1, 3600))
+    await securityAlert(c.env, { kind: 'bulk_export', userId: a.userId, orgId: a.orgId, ip: clientIp(c), notifyAdmins: true, title: 'Volume incomum de exportações',
+      body: `${a.email} fez mais de ${limit} exportações/downloads em 1 hora (último: ${what}).` })
+}
+
+/** Registra negações de acesso (403) como evento de segurança e alerta em rajada (possível varredura de IDs/permissões). */
+export const logDenied: MiddlewareHandler<AppEnv> = async (c, next) => {
+  await next()
+  if (c.res.status !== 403) return
+  const a = c.get('auth')
+  if (!a) return
+  await audit(c, 'security.access_denied', 'http', undefined, { method: c.req.method, path: new URL(c.req.url).pathname })
+  if (!(await rateLimit(c.env, `denied:${a.userId}`, 20, 600)) && (await rateLimit(c.env, `denied-alert:${a.userId}`, 1, 3600)))
+    await securityAlert(c.env, { kind: 'access_denied_burst', userId: a.userId, orgId: a.orgId, ip: clientIp(c), notifyAdmins: true, title: 'Muitas tentativas de acesso negadas',
+      body: `${a.email} teve mais de 20 acessos negados em 10 minutos. Pode indicar tentativa de acessar dados de terceiros.` })
 }

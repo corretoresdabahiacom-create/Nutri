@@ -1,10 +1,11 @@
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { downloadCsv, get, post, put } from '../api'
 import { Err, Page, useLoad, useMe } from '../ui'
 
 export function Settings() {
   const { me, can, reload } = useMe()
-  const [err, setErr] = useState<unknown>(null), [msg, setMsg] = useState(''), [mfa, setMfa] = useState<any>(null), [code, setCode] = useState('')
+  const [err, setErr] = useState<unknown>(null), [msg, setMsg] = useState('')
   const org = useLoad(() => get('/org'), [])
   const users = useLoad(() => (can('users.manage') ? get('/users') : Promise.resolve({ items: [] })), [])
   const audit = useLoad(() => (can('audit.read') ? get('/audit?limit=30') : Promise.resolve({ items: [] })), [])
@@ -12,10 +13,8 @@ export function Settings() {
   return (
     <Page title="Configurações">
       <Err e={err} />{msg && <div className="okmsg">{msg}</div>}
-      <div className="card"><h2 style={{ marginTop: 0 }}>Minha conta — autenticação em dois fatores</h2>
-        {me.user.mfa_enabled ? <button className="bad" onClick={() => { const pw = prompt('Sua senha:'); const c = prompt('Código atual do app autenticador:'); if (pw && c) run(() => post('/auth/mfa/disable', { password: pw, code: c }), 'MFA desativado') }}>Desativar MFA</button>
-          : mfa ? <div><p>Cadastre este segredo no app autenticador: <code>{mfa.secret}</code></p><div className="row"><input style={{ width: 140 }} placeholder="Código" value={code} onChange={(e) => setCode(e.target.value)} /><button onClick={() => run(() => post('/auth/mfa/enable', { code }), 'MFA ativado')}>Confirmar</button></div></div>
-            : <button onClick={async () => { try { setMfa(await post('/auth/mfa/setup')) } catch (x) { setErr(x) } }}>Ativar MFA (TOTP)</button>}</div>
+      <div className="card"><h2 style={{ marginTop: 0 }}>Minha conta</h2>
+        <p>Autenticação em dois fatores: <b>{me.user.mfa_enabled ? 'ativa' : 'desativada'}</b>. Senha, sessões, dispositivos e códigos de recuperação ficam em <Link to="/security">Segurança da conta</Link>; consentimentos, solicitações e exclusão em <Link to="/privacy">Privacidade</Link>.</p></div>
       {can('org.manage') && org.data && <div className="card"><h2 style={{ marginTop: 0 }}>Organização — {org.data.name} (plano {org.data.plan})</h2>
         <label><input type="checkbox" style={{ width: 'auto' }} checked={org.data.ai_enabled} onChange={(e) => run(() => put('/org', { ai_enabled: e.target.checked }), 'Salvo')} /> IA assistiva (sugestões determinísticas com validação humana; nenhum dado sai da plataforma)</label>
         <label><input type="checkbox" style={{ width: 'auto' }} checked={org.data.require_mfa} onChange={(e) => run(() => put('/org', { require_mfa: e.target.checked }), 'Salvo')} /> Exigir MFA de todos os usuários</label>

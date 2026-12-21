@@ -1,5 +1,5 @@
 import { Hono } from 'hono'
-import { type AppEnv, audit, can, requireUnit, unitScope } from '../lib/auth'
+import { type AppEnv, audit, can, requireUnit, unitScope, trackBulk } from '../lib/auth'
 import { bad, notFound, toCsv } from '../lib/util'
 
 export const exportsRoutes = new Hono<AppEnv>()
@@ -31,6 +31,7 @@ exportsRoutes.get('/exports/:entity', async (c) => {
   }
   const rows = (await c.env.DB.prepare(`${sql} ORDER BY ${src.orderBy} LIMIT 20000`).bind(...p).all<Record<string, unknown>>()).results
   await audit(c, 'export', name, undefined, { rows: rows.length, format: 'csv' })
+  await trackBulk(c, name)
   return new Response('﻿' + toCsv(rows, src.cols), { headers: { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="${name}.csv"`, 'Cache-Control': 'no-store' } })
 })
 export { bad }

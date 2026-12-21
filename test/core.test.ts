@@ -14,7 +14,7 @@ describe('núcleo: organização, usuários e isolamento', () => {
     const weak = await post('/api/auth/register', undefined, { email: 'a@b.co', password: '123', name: 'x', organization_name: 'y' })
     expect(weak.status).toBe(400)
     const o = await newOrg()
-    const dup = await post('/api/auth/register', undefined, { email: o.email, password: PW, name: 'x', organization_name: 'y' })
+    const dup = await post('/api/auth/register', undefined, { email: o.email, password: PW, name: 'x', organization_name: 'y', accept_terms: true })
     expect(dup.status).toBe(409)
   })
   it('exige autenticação', async () => {
@@ -93,7 +93,9 @@ describe('segurança de sessão', () => {
   it('bloqueia conta após tentativas falhas e aplica logout', async () => {
     const o = await newOrg()
     for (let i = 0; i < 5; i++) expect((await post('/api/auth/login', undefined, { email: o.email, password: 'errada-12345' })).status).toBe(401)
-    expect((await post('/api/auth/login', undefined, { email: o.email, password: PW })).status).toBe(423)
+    // bloqueio progressivo: resposta idêntica a senha errada (sem 423 que revelaria a conta)
+    const locked = await post('/api/auth/login', undefined, { email: o.email, password: PW })
+    expect(locked.status).toBe(401)
   })
   it('logout invalida o token', async () => {
     const o = await newOrg()

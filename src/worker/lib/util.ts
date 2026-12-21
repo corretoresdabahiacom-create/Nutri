@@ -16,6 +16,17 @@ export interface Env {
   EMAIL_FROM?: string
   WHATSAPP_TOKEN?: string
   WHATSAPP_PHONE_ID?: string
+  // Segurança e privacidade (todas opcionais; o que faltar é mostrado como pendente, nunca inventado)
+  APP_URL?: string
+  ENFORCE_ADMIN_MFA?: string
+  CONTROLLER_NAME?: string
+  CONTROLLER_CNPJ?: string
+  CONTROLLER_ADDRESS?: string
+  DPO_NAME?: string
+  PRIVACY_EMAIL?: string
+  SUPPORT_EMAIL?: string
+  SESSION_IDLE_MIN?: string
+  BULK_EXPORT_LIMIT?: string
 }
 
 export class HttpError extends Error {

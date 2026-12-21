@@ -13,6 +13,17 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+  security:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - name: Varredura de segredos no repositório
+        run: node scripts/secret-scan.mjs
+      - name: Dependências de produção sem vulnerabilidades conhecidas (alta ou crítica)
+        run: npm audit --omit=dev --audit-level=high
   e2e:
     runs-on: ubuntu-latest
     strategy:
@@ -48,13 +59,13 @@ jobs:
         run: |
           echo "DATA_KEY=$(openssl rand -base64 32)" > .dev.vars
           npx wrangler d1 migrations apply nutrivida --local --persist-to .wrangler/backup-src
-          (npx wrangler dev --port 8799 --persist-to .wrangler/backup-src > /tmp/wd.log 2>&1 &)
+          (npx wrangler dev --port 8799 --persist-to .wrangler/backup-src --var ENFORCE_ADMIN_MFA:0 > /tmp/wd.log 2>&1 &)
           npx wait-on http-get://localhost:8799/api/health --timeout 90000
           node --experimental-strip-types scripts/seed-demo.ts http://localhost:8799 ci@example.com 'Ci-Senha-123!'
           pkill -f "wrangler dev" || true
           BACKUP_KEY="$(openssl rand -base64 24)" node scripts/backup.mjs verify
   deploy:
-    needs: [test, e2e, backup-restore]
+    needs: [test, security, e2e, backup-restore]
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
     runs-on: ubuntu-latest
     env:

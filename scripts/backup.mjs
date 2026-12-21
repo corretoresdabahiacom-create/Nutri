@@ -48,10 +48,12 @@ function counts(persist) {
   for (const n of names) res[n] = JSON.parse(wr(['d1', 'execute', DB, '--local', '--persist-to', persist, '--json', '--command', `SELECT COUNT(*) n FROM "${n}"`]))[0].results[0].n
   return res
 }
+// audit_log é imutável (triggers da migração 0009): não é apagada na restauração, que só deve ser feita em D1 vazio.
+// Se o destino já tiver trilha de auditoria, o INSERT falha por chave duplicada (comportamento desejado: nunca sobrescrever evidências).
 function restore(file, persist) {
   wr(['d1', 'migrations', 'apply', DB, '--local', '--persist-to', persist])
   const sql = decrypt(readFileSync(file)), dir = mkdtempSync(join(tmpdir(), 'nvrs-')), f = join(dir, 'restore.sql')
-  const wipe = q(persist, "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' AND name<>'d1_migrations'").map((t) => `DELETE FROM "${t.name}";`).join('\n')
+  const wipe = q(persist, "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' AND name<>'d1_migrations' AND name<>'audit_log'").map((t) => `DELETE FROM "${t.name}";`).join('\n')
   writeFileSync(f, 'PRAGMA defer_foreign_keys = on;\n' + wipe + '\n' + sql); wr(['d1', 'execute', DB, '--local', '--persist-to', persist, '--file', f]); rmSync(dir, { recursive: true, force: true })
 }
 
