@@ -12,3 +12,8 @@
 | demo | semeadura fictícia + painéis + exportações |
 Verificação manual: UI executada com `wrangler dev` + Chromium (login, painel, pedidos hospitalares exibindo conflito crítico, cardápios) sem erros de console.
 **Não testado:** carga/desempenho, acessibilidade formal (WCAG), navegadores além do Chromium, restauração de backup, deploy real na Cloudflare (sem credenciais neste ambiente).
+
+---
+## Atualização 2026-12-22
+`npm test` → **13 arquivos, 116 testes aprovados** (novo: `security.test.ts`, 24 testes de senhas, bloqueio, recuperação, sessões/dispositivos, MFA, auditoria imutável, consentimentos, titulares, incidentes, alertas). E2E Playwright em chromium + mobile-chrome: **30 aprovados** (novo: `privacy.spec.ts`). `typecheck`, `vite build`, secret scan (0 achados) e `npm audit --omit=dev` (0) ok.
+**Ainda não comprovado:** E2E firefox/webkit/mobile-safari (só CI), `backup verify` (interrompido localmente por lentidão; vale o job `backup-restore` da CI), carga, WCAG, e-mail real, deploy real.
