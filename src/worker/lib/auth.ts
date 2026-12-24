@@ -148,7 +148,8 @@ export const requireAuth: MiddlewareHandler<AppEnv> = async (c, next) => {
   if (auth.viaCookie && !['GET', 'HEAD', 'OPTIONS'].includes(c.req.method)) {
     const origin = c.req.header('Origin')
     const host = new URL(c.req.url).host
-    const ok = origin ? new URL(origin).host === host : c.req.header('X-Requested-With') === 'nutrivida'
+    const originHost = (() => { try { return origin ? new URL(origin).host : undefined } catch { return null } })() // Origin: null/ilegível => nega
+    const ok = origin ? originHost === host : c.req.header('X-Requested-With') === 'nutrivida'
     if (!ok) throw forbidden('Origem da requisição não permitida')
   }
   const path = new URL(c.req.url).pathname

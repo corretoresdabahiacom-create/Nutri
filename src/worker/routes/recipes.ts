@@ -3,7 +3,7 @@ import { type AppEnv, audit, need } from '../lib/auth'
 import { loadRow, type Res } from '../lib/crud'
 import { recipeCalc } from '../lib/calc'
 import { buildPdf, pdfResponse, responsibleLine } from '../lib/pdf'
-import { bad, conflict, forbidden, nowIso, notFound, parseJson, readBody, uid, round } from '../lib/util'
+import { bad, conflict, forbidden, likeTerm, nowIso, notFound, parseJson, readBody, uid, round } from '../lib/util'
 
 export const recipes = new Hono<AppEnv>()
 const RES: Res = { table: 'recipes', path: 'recipes', read: 'recipes.read', write: 'recipes.write', unit: 'loose', fields: [] }
@@ -67,7 +67,7 @@ recipes.get('/recipes', need('recipes.read'), async (c) => {
   const a = c.get('auth'), q = new URL(c.req.url).searchParams
   const where = ['org_id=?'], params: unknown[] = [a.orgId]
   for (const k of ['status', 'category', 'recipe_key']) if (q.get(k)) { where.push(`${k}=?`); params.push(q.get(k)) }
-  if (q.get('q')) { where.push('name LIKE ?'); params.push(`%${q.get('q')!.replace(/[%_]/g, '')}%`) }
+  if (q.get('q')) { where.push('name LIKE ?'); params.push(likeTerm(q.get('q')!)) }
   if (q.get('current') === '1') where.push("status IN ('draft','approved')")
   const limit = Math.min(Number(q.get('limit') ?? 100) || 100, 200)
   const rows = (await c.env.DB.prepare(`SELECT * FROM recipes WHERE ${where.join(' AND ')} ORDER BY name, version DESC LIMIT ?`).bind(...params, limit).all<any>()).results

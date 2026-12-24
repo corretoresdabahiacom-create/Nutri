@@ -92,3 +92,6 @@ export function toCsv(rows: Record<string, unknown>[], cols?: string[]): string 
   const headers = cols ?? (rows[0] ? Object.keys(rows[0]) : [])
   return [headers.join(','), ...rows.map((r) => headers.map((h) => csvEscape(r[h])).join(','))].join('\n')
 }
+
+/** Termo seguro para LIKE: sem curingas e limitado (o D1 recusa padrões acima de ~50 bytes padrões longos com erro 500). */
+export const likeTerm = (v: string) => `%${v.replace(/[%_]/g, '').slice(0, 40)}%`

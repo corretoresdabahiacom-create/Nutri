@@ -1,6 +1,6 @@
 import { Hono } from 'hono'
 import { type AppCtx, type AppEnv, audit, can, hasOrgWide, need, unitScope, assertCan } from './auth'
-import { bad, forbidden, nowIso, notFound, parseJson, readBody, uid, type Env } from './util'
+import { bad, forbidden, likeTerm, nowIso, notFound, parseJson, readBody, uid, type Env } from './util'
 import { decryptValue, encryptValue } from './crypto'
 
 export type FType = 's' | 'i' | 'r' | 'b' | 'j' | 'd' | 'ts'
@@ -177,7 +177,7 @@ function listWhere(c: AppCtx, res: Res) {
   const term = q.get('q')
   if (term && res.search?.length) {
     where.push('(' + res.search.map((s) => `${s} LIKE ?`).join(' OR ') + ')')
-    for (let i = 0; i < res.search.length; i++) params.push(`%${term.replace(/[%_]/g, '')}%`)
+    for (let i = 0; i < res.search.length; i++) params.push(likeTerm(term))
   }
   const dfrom = q.get('from'), dto = q.get('to')
   const dateCol = res.fields.find((x) => ['date', 'starts_at', 'recorded_at'].includes(x.n))?.n

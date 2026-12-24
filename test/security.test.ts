@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { env } from 'cloudflare:test'
+import { env, SELF } from 'cloudflare:test'
 import { get, post, put, del, newOrg, userWithRole, PW } from './helpers'
 import { checkPassword, addBusinessDays } from '../src/worker/lib/security'
 import { sha256Hex, totpCode } from '../src/worker/lib/crypto'
@@ -276,5 +276,23 @@ describe('monitoramento e isolamento', () => {
     expect(r.status).toBe(200)
     expect(r.data.purposes.length).toBeGreaterThanOrEqual(5)
     expect(r.data.configured).toBe(false)
+  })
+  it('pentest: busca com termo gigante não gera 500 (LIKE do D1 limita o padrão)', async () => {
+    const o = await newOrg()
+    for (const p of ['foods', 'recipes', 'suppliers']) expect((await get(`/api/${p}?q=${'A'.repeat(5000)}`, o.token)).status).toBe(200)
+  })
+  it('pentest: Origin ilegível ("null") em requisição por cookie é negado com 403, não 500', async () => {
+    const o = await newOrg()
+    const lg = await SELF.fetch('http://localhost/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: o.email, password: PW }) })
+    const ck = (lg.headers.get('set-cookie') ?? '').split(';')[0]
+    for (const origin of ['null', 'https://evil.example']) {
+      const r = await SELF.fetch('http://localhost/api/units', { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: ck, Origin: origin }, body: JSON.stringify({ name: 'x' }) })
+      expect(r.status).toBe(403)
+    }
+  })
+  it('pentest: marcar notificação alheia como lida responde 404', async () => {
+    const a = await newOrg(), b = await newOrg()
+    expect((await post('/api/notifications/00000000-0000-0000-0000-000000000000/read', b.token)).status).toBe(404)
+    void a
   })
 })

@@ -88,3 +88,8 @@ Semanal: Dependabot e `npm audit`. Mensal: revisar usuários privilegiados e ses
 ---
 ## Nota sobre o teste de backup/restauração (2026-12-21)
 `node scripts/backup.mjs verify` **não foi concluído** neste ambiente: depois de ~8 min sem saída foi interrompido manualmente (uma chamada `wrangler` por tabela, lenta aqui). Portanto o item **Backups permanece PARCIAL: não há evidência de restauração bem-sucedida após a migration 0009.** A CI executa o job `backup-restore` (backup, restauração e comparação); só considere aprovado depois de ver esse job verde. Ajuste feito: a restauração não apaga `audit_log` (triggers de imutabilidade).
+
+
+---
+## Teste de invasão (2026-12-24)
+Executado em instância local; 3 achados corrigidos e com teste de regressão. Detalhes e limites em `docs/PENTEST.md`. O item “sem pentest externo” continua valendo: este foi um teste interno automatizado.

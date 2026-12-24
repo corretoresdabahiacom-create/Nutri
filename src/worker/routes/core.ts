@@ -262,7 +262,8 @@ core.get('/notifications', need('notifications.read'), async (c) => {
 })
 core.post('/notifications/:id/read', need('notifications.read'), async (c) => {
   const a = c.get('auth')
-  await c.env.DB.prepare('UPDATE notifications SET read_at=? WHERE id=? AND org_id=? AND (user_id=? OR user_id IS NULL)').bind(nowIso(), c.req.param('id'), a.orgId, a.userId).run()
+  const r = await c.env.DB.prepare('UPDATE notifications SET read_at=? WHERE id=? AND org_id=? AND (user_id=? OR user_id IS NULL)').bind(nowIso(), c.req.param('id'), a.orgId, a.userId).run()
+  if (!r.meta.changes) throw notFound('Notificação')
   return c.json({ ok: true })
 })
 

@@ -1,7 +1,7 @@
 import { Hono } from 'hono'
 import { type AppEnv, audit, need } from '../lib/auth'
 import { f, mountCrud } from '../lib/crud'
-import { bad, conflict, forbidden, nowIso, notFound, num, parseJson, readBody, uid } from '../lib/util'
+import { bad, conflict, forbidden, likeTerm, nowIso, notFound, num, parseJson, readBody, uid } from '../lib/util'
 
 export const foods = new Hono<AppEnv>()
 
@@ -48,7 +48,7 @@ function foodData(b: Record<string, any>, partial: boolean) {
 foods.get('/foods', need('foods.read'), async (c) => {
   const a = c.get('auth'), q = new URL(c.req.url).searchParams
   const where = ['(org_id=? OR org_id IS NULL)'], params: unknown[] = [a.orgId]
-  if (q.get('q')) { where.push('name LIKE ?'); params.push(`%${q.get('q')!.replace(/[%_]/g, '')}%`) }
+  if (q.get('q')) { where.push('name LIKE ?'); params.push(likeTerm(q.get('q')!)) }
   for (const k of ['category', 'kind', 'source']) if (q.get(k)) { where.push(`${k}=?`); params.push(q.get(k)) }
   if (q.get('active') !== 'all') where.push('active=1')
   const limit = Math.min(Number(q.get('limit') ?? 100) || 100, 500), offset = Number(q.get('offset') ?? 0) || 0
